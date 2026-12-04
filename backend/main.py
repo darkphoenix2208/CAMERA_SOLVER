@@ -84,38 +84,17 @@ from pydantic import BaseModel
 from typing import List, Dict
 
 from kociemba_pkg import solve_kociemba
+from puzzle_validation import cube_facelets, validate_sudoku
 
 class CubeState(BaseModel):
     # Keys 'U','R','F','D','L','B'; values are 9 sticker color codes W,Y,R,O,G,B (see wizard).
     faces: Dict[str, List[str]]
 
 
-def _kociemba_facelet_string(state: CubeState) -> str:
-    """54 chars: U then R then F then D then L then B; each char is U,R,F,D,L,B by sticker colour."""
-    color_to_face = {}
-    for face in ["U", "R", "F", "D", "L", "B"]:
-        color_to_face[state.faces[face][4]] = face
-    order = ["U", "R", "F", "D", "L", "B"]
-    out = []
-    for face in order:
-        for sticker in state.faces[face]:
-            ch = color_to_face.get(sticker)
-            if ch is None:
-                raise ValueError(f"Unknown sticker colour {sticker!r}; fix centres or taps.")
-            out.append(ch)
-    return "".join(out)
-
-
 @app.post("/solve")
 def solve_cube_endpoint(state: CubeState):
     try:
-        for face in ["U", "R", "F", "D", "L", "B"]:
-            if face not in state.faces:
-                return {"success": False, "error": f"Missing face {face}"}
-            if len(state.faces[face]) != 9:
-                return {"success": False, "error": f"Face {face} must have 9 stickers"}
-
-        cubestring = _kociemba_facelet_string(state)
+        cubestring = cube_facelets(state.faces)
         
         start_time = time.perf_counter()
         solution_str = solve_kociemba(cubestring)
@@ -158,6 +137,7 @@ async def extract_sudoku_endpoint(file: UploadFile = File(...)):
 @app.post("/solve-sudoku")
 def solve_sudoku_endpoint(data: SudokuBoard):
     try:
+        validate_sudoku(data.board)
         start_time = time.perf_counter()
         solution = solve_sudoku(data.board)
         solve_time_ms = round((time.perf_counter() - start_time) * 1000, 2)
